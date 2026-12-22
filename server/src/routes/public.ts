@@ -6,6 +6,7 @@ import type { ContentType } from '../content.js';
 import { apiKeyAuth, parseFilter, queryEntries, resolveReferences, serialize, type EntryRow } from '../delivery.js';
 import { schemaForProject } from '../graphql.js';
 import { loadTypes } from '../services/codegen.js';
+import { askProjectRag } from '../services/ai.js';
 import { env } from '../env.js';
 
 export const publicRouter = Router();
@@ -50,6 +51,21 @@ publicRouter.get(
     res.setHeader('content-type', 'text/typescript');
     res.setHeader('x-aether-sdk-version', row.version);
     res.send(row.code.replace('__BASE_URL__', env.publicUrl));
+  }),
+);
+
+publicRouter.post(
+  '/v1/:project/ask',
+  apiKeyAuth,
+  ah(async (req, res) => {
+    const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+    if (question.length < 2) throw new HttpError(400, 'Body must include a "question" string');
+    const result = await askProjectRag({
+      projectId: req.delivery!.project.id,
+      question,
+      publishedOnly: !req.delivery!.preview,
+    });
+    res.json(result);
   }),
 );
 
