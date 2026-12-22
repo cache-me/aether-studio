@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { one, q } from '../db.js';
-import { loadProject, requireAuth, requireRole } from '../auth.js';
+import { canEdit, loadProject, requireAuth, requireRole } from '../auth.js';
 import { HttpError, ah, randomToken } from '../util.js';
 import { onSchemaChanged } from '../services/codegen.js';
 import { logActivity } from '../services/activity.js';
 import { env } from '../env.js';
-import { graphql, printSchema } from 'graphql';
-import { schemaForProject } from '../graphql.js';
+import { printSchema } from 'graphql';
+import { runGraphQL, schemaForProject } from '../graphql.js';
+import { maskSecret } from '../security.js';
 
 /** API keys and generated SDK versions. */
 export const developerRouter = Router({ mergeParams: true });
@@ -17,7 +18,7 @@ developerRouter.get(
   '/keys',
   ah(async (req, res) => {
     const keys = await q('SELECT * FROM api_keys WHERE project_id = $1 ORDER BY created_at', [req.project!.id]);
-    res.json({ keys });
+    res.json({ keys: canEdit(req.project!.role) ? keys : keys.map((k) => ({ ...k, token: maskSecret(k.token) })) });
   }),
 );
 
@@ -50,10 +51,8 @@ developerRouter.delete(
 developerRouter.post(
   '/graphql',
   ah(async (req, res) => {
-    const { query, variables } = req.body ?? {};
-    if (typeof query !== 'string') throw new HttpError(400, 'Body must include a GraphQL "query" string');
     const schema = await schemaForProject(req.project!.id);
-    res.json(await graphql({ schema, source: query, variableValues: variables, contextValue: { canPreview: true } }));
+    res.json(await runGraphQL(schema, req.body, { canPreview: true }));
   }),
 );
 
