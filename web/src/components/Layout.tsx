@@ -36,6 +36,7 @@ function Sidebar({ onPalette }: { onPalette: () => void }) {
       </button>
       {item(base, '◎', 'Dashboard', true)}
       {item(`${base}/content`, '☰', 'All content', true)}
+      {item(`${base}/ai`, '✦', 'AI Copilot')}
       <div className="nav-section label">Content</div>
       {types.map((t) => item(`${base}/content/${t.id}`, t.icon, t.name, false, t.entry_count))}
       {!types.length && <div className="small muted" style={{ padding: '2px 10px' }}>No content types yet</div>}
