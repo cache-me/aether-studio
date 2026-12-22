@@ -22,7 +22,7 @@ export const fieldSchema = z.object({
   type: z.enum(FIELD_TYPES),
   required: z.boolean().default(false),
   helpText: z.string().max(200).optional().default(''),
-  options: z.array(z.string()).optional(),
+  options: z.array(z.string().max(120)).max(200).optional(),
   refTypeId: z.string().optional(),
   multiple: z.boolean().optional(),
 });
@@ -159,14 +159,23 @@ export function applyDataToDoc(doc: Y.Doc, fields: Field[], data: Record<string,
   }, 'server');
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+/** Only http(s), mailto, tel, relative and anchor links survive; anything else (javascript:, data:, …) becomes "#". */
+export function safeHref(href: unknown) {
+  const s = String(href ?? '').trim();
+  return /^(https?:\/\/|mailto:|tel:|\/|#)/i.test(s) ? s : '#';
+}
+
+const headingLevel = (level: unknown) => Math.min(6, Math.max(1, Number.parseInt(String(level), 10) || 2));
 
 const MARKS: Record<string, (inner: string, attrs: any) => string> = {
   bold: (i) => `<strong>${i}</strong>`,
   italic: (i) => `<em>${i}</em>`,
   strike: (i) => `<s>${i}</s>`,
   code: (i) => `<code>${i}</code>`,
-  link: (i, a) => `<a href="${esc(String(a?.href ?? '#'))}">${i}</a>`,
+  link: (i, a) => `<a href="${esc(safeHref(a?.href))}" rel="noopener noreferrer nofollow">${i}</a>`,
 };
 
 export function renderHTML(node: PMNode | null | undefined): string {
@@ -179,8 +188,10 @@ export function renderHTML(node: PMNode | null | undefined): string {
       return (node.marks ?? []).reduce((acc, m) => (MARKS[m.type] ? MARKS[m.type](acc, m.attrs) : acc), esc(node.text ?? ''));
     case 'paragraph':
       return `<p>${inner()}</p>`;
-    case 'heading':
-      return `<h${node.attrs?.level ?? 2}>${inner()}</h${node.attrs?.level ?? 2}>`;
+    case 'heading': {
+      const level = headingLevel(node.attrs?.level);
+      return `<h${level}>${inner()}</h${level}>`;
+    }
     case 'bulletList':
       return `<ul>${inner()}</ul>`;
     case 'orderedList':
