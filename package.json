@@ -10,7 +10,7 @@
   "scripts": {
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "setup": "npm install && node -e \"require('fs').existsSync('server/.env')||require('fs').copyFileSync('server/.env.example','server/.env')\" && npm run db:up && npm run seed",
+    "setup": "npm install && node scripts/init-env.mjs && npm run db:up && npm run seed",
     "smoke": "npm --workspace server run smoke",
     "seed": "npm --workspace server run seed",
     "dev": "concurrently -k -n api,web -c blue,yellow \"npm --workspace server run dev\" \"npm --workspace web run dev\"",
