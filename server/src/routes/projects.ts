@@ -230,9 +230,11 @@ projectsRouter.post(
     const body = z.object({ email: z.string().email().toLowerCase(), role: roleSchema }).parse(req.body);
     const user = await one('SELECT id, name FROM users WHERE email = $1', [body.email]);
     if (!user) throw new HttpError(404, 'No Aether Studio account with that email — ask them to sign up first');
+    const existing = await one('SELECT role FROM project_members WHERE project_id = $1 AND user_id = $2', [req.project!.id, user.id]);
+    if (existing?.role === 'owner') throw new HttpError(403, "The project owner's role cannot be changed");
     await q(
       `INSERT INTO project_members (project_id, user_id, role) VALUES ($1,$2,$3)
-       ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role`,
+       ON CONFLICT (project_id, user_id) DO UPDATE SET role = EXCLUDED.role WHERE project_members.role <> 'owner'`,
       [req.project!.id, user.id, body.role],
     );
     await logActivity(req.project!.id, req.user!.id, 'member.added', user.name, { role: body.role });
