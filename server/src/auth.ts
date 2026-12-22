@@ -77,3 +77,4 @@ export function requireRole(min: Role) {
 }
 
 export const canEdit = (role: Role) => RANK[role] >= RANK.editor;
+export const canManage = (role: Role) => RANK[role] >= RANK.admin;
