@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#F1EFED"/>
+  <rect x="64" y="64" width="68" height="68" rx="16" fill="#2D6DC4"/>
+  <text x="98" y="113" font-size="40" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, serif">A</text>
+  <text x="152" y="110" font-size="30" font-weight="600" fill="#151515" font-family="Inter, sans-serif">Aether Studio</text>
+  <text x="64" y="240" font-size="68" font-weight="500" fill="#151515" font-family="Georgia, serif">Headless CMS with</text>
+  <text x="64" y="320" font-size="68" font-weight="500" fill="#2D6DC4" font-family="Georgia, serif">live collaborative editing.</text>
+  <text x="64" y="405" font-size="26" fill="#555555" font-family="Inter, sans-serif">Real-time Yjs CRDTs · Visual Schema Builder · GraphQL &amp; REST · TypeScript SDK</text>
+  <rect x="64" y="470" width="230" height="52" rx="10" fill="#2D6DC4"/>
+  <text x="179" y="503" font-size="20" font-weight="600" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif">35ms realtime sync</text>
+  <rect x="314" y="470" width="250" height="52" rx="10" fill="#151515"/>
+  <text x="439" y="503" font-size="20" font-weight="600" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif">3x faster publishing</text>
+</svg>
