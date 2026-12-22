@@ -18,6 +18,7 @@ import { releasesRouter } from './routes/releases.js';
 import { webhooksRouter } from './routes/webhooks.js';
 import { developerRouter } from './routes/developer.js';
 import { assetsRouter, UPLOAD_DIR } from './routes/assets.js';
+import { aiRouter } from './routes/ai.js';
 import { publicRouter } from './routes/public.js';
 
 const app = express();
@@ -37,6 +38,7 @@ app.use('/api/projects/:projectId/entries', entriesRouter);
 app.use('/api/projects/:projectId/releases', releasesRouter);
 app.use('/api/projects/:projectId/webhooks', webhooksRouter);
 app.use('/api/projects/:projectId/assets', assetsRouter);
+app.use('/api/projects/:projectId/ai', aiRouter);
 app.use('/api/projects/:projectId', developerRouter);
 app.use('/api', publicRouter);
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
