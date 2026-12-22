@@ -4,15 +4,26 @@ import { z } from 'zod';
 import { one } from '../db.js';
 import { requireAuth, signToken } from '../auth.js';
 import { HttpError, ah, pickColor } from '../util.js';
+import { failureLimiter, rateLimit } from '../security.js';
 
 export const authRouter = Router();
 
-const credentials = z.object({ email: z.string().email().toLowerCase(), password: z.string().min(6) });
+const email = z.string().email().max(254).toLowerCase();
+const credentials = z.object({ email, password: z.string().min(1).max(128) });
+const registration = z.object({
+  email,
+  password: z.string().min(8, 'Password must be at least 8 characters').max(72, 'Password must be at most 72 characters'),
+  name: z.string().trim().min(1).max(80),
+});
+
+const loginFailures = failureLimiter({ windowMs: 15 * 60_000, max: 10 });
+const DUMMY_HASH = bcrypt.hashSync('timing-equaliser-not-a-real-password', 10);
 
 authRouter.post(
   '/register',
+  rateLimit({ windowMs: 60 * 60_000, max: 20, message: 'Too many sign-ups from this address, try again later' }),
   ah(async (req, res) => {
-    const body = credentials.extend({ name: z.string().min(1).max(80) }).parse(req.body);
+    const body = registration.parse(req.body);
     const exists = await one('SELECT 1 FROM users WHERE email = $1', [body.email]);
     if (exists) throw new HttpError(409, 'An account with that email already exists');
     const hash = await bcrypt.hash(body.password, 10);
@@ -28,8 +39,15 @@ authRouter.post(
   '/login',
   ah(async (req, res) => {
     const body = credentials.parse(req.body);
+    const key = `${req.ip}|${body.email}`;
+    loginFailures.check(key);
     const user = await one('SELECT * FROM users WHERE email = $1', [body.email]);
-    if (!user || !(await bcrypt.compare(body.password, user.password_hash))) throw new HttpError(401, 'Invalid email or password');
+    const valid = await bcrypt.compare(body.password, user?.password_hash ?? DUMMY_HASH);
+    if (!user || !valid) {
+      loginFailures.fail(key);
+      throw new HttpError(401, 'Invalid email or password');
+    }
+    loginFailures.reset(key);
     res.json({ token: signToken(user.id), user: { id: user.id, email: user.email, name: user.name, color: user.color } });
   }),
 );
