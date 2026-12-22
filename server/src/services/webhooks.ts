@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { one, q } from '../db.js';
+import { assertSafeWebhookUrl } from '../security.js';
 
 export const WEBHOOK_EVENTS = [
   'entry.created',
@@ -29,7 +30,9 @@ async function deliver(hook: Hook, event: string, payload: unknown, attempt = 1)
   let status: number | null = null;
   let text = '';
   try {
+    await assertSafeWebhookUrl(hook.url, hook.project_id);
     const res = await fetch(hook.url, {
+      redirect: 'manual',
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -44,7 +47,7 @@ async function deliver(hook: Hook, event: string, payload: unknown, attempt = 1)
     status = res.status;
     text = (await res.text()).slice(0, 2000);
   } catch (err: any) {
-    text = `Request failed: ${err?.message ?? err}`;
+    text = err?.status === 400 ? `Blocked: ${err.message}` : `Request failed: ${err?.message ?? err}`;
   }
   const success = status !== null && status >= 200 && status < 300;
   await q(
