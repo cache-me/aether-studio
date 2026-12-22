@@ -11,12 +11,34 @@ import { logActivity } from '../services/activity.js';
 export const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+const ALLOWED_UPLOADS: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain',
+  '.csv': 'text/csv',
+  '.json': 'application/json',
+};
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
     filename: (_req, file, cb) => cb(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
   }),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ALLOWED_UPLOADS[ext]) return cb(null, true);
+    cb(new HttpError(400, `File type "${ext || 'unknown'}" is not allowed. Allowed: ${Object.keys(ALLOWED_UPLOADS).join(', ')}`));
+  },
 });
 
 export const assetsRouter = Router({ mergeParams: true });
@@ -42,7 +64,7 @@ assetsRouter.post(
     if (!req.file) throw new HttpError(400, 'No file uploaded');
     const asset = await one(
       `INSERT INTO assets (project_id, filename, mime, size, url, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [req.project!.id, req.file.originalname, req.file.mimetype, req.file.size, `/uploads/${req.file.filename}`, req.user!.id],
+      [req.project!.id, path.basename(req.file.originalname).slice(0, 200), ALLOWED_UPLOADS[path.extname(req.file.filename)], req.file.size, `/uploads/${req.file.filename}`, req.user!.id],
     );
     await logActivity(req.project!.id, req.user!.id, 'asset.uploaded', req.file.originalname);
     res.status(201).json({ asset });
