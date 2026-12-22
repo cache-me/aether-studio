@@ -188,7 +188,7 @@ async function authorize(req: IncomingMessage, entryId: string): Promise<{ readO
 }
 
 export function attachCollab(server: Server) {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
 
   server.on('upgrade', async (req, socket, head) => {
     const url = new URL(req.url ?? '', 'http://x');
