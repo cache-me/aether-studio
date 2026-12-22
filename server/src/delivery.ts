@@ -122,7 +122,13 @@ export async function queryEntries(
   return { rows, total: count?.n ?? 0, limit, offset };
 }
 
-export async function resolveReferences(types: ContentType[], type: ContentType, items: Record<string, any>[], preview: boolean) {
+export async function resolveReferences(
+  projectId: string,
+  types: ContentType[],
+  type: ContentType,
+  items: Record<string, any>[],
+  preview: boolean,
+) {
   const byId = new Map(types.map((t) => [t.id, t]));
   const refFields = type.fields.filter((f) => f.type === 'reference');
   const ids = new Set<string>();
@@ -130,8 +136,8 @@ export async function resolveReferences(types: ContentType[], type: ContentType,
     for (const f of refFields) for (const id of ([] as string[]).concat(it[f.apiId] ?? [])) if (id) ids.add(id);
   if (!ids.size) return items;
   const rows = await q<EntryRow>(
-    `SELECT * FROM entries WHERE id = ANY($1::uuid[]) ${preview ? '' : 'AND published_data IS NOT NULL'}`,
-    [[...ids]],
+    `SELECT * FROM entries WHERE id::text = ANY($1::text[]) AND project_id = $2 ${preview ? '' : 'AND published_data IS NOT NULL'}`,
+    [[...ids], projectId],
   );
   const resolved = new Map(
     rows.map((r) => {
