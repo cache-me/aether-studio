@@ -213,7 +213,7 @@ entriesRouter.delete(
   '/:entryId/previews/:token',
   requireRole('editor'),
   ah(async (req, res) => {
-    await q('DELETE FROM previews WHERE token = $1 AND entry_id = $2', [req.params.token, req.params.entryId]);
+    await q('DELETE FROM previews WHERE token = $1 AND entry_id = $2 AND project_id = $3', [req.params.token, req.params.entryId, req.project!.id]);
     res.json({ ok: true });
   }),
 );
