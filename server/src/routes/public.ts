@@ -1,10 +1,9 @@
 import { Router } from 'express';
-import { graphql } from 'graphql';
 import { one, q } from '../db.js';
 import { HttpError, ah } from '../util.js';
 import type { ContentType } from '../content.js';
 import { apiKeyAuth, parseFilter, queryEntries, resolveReferences, serialize, type EntryRow } from '../delivery.js';
-import { schemaForProject } from '../graphql.js';
+import { runGraphQL, schemaForProject } from '../graphql.js';
 import { loadTypes } from '../services/codegen.js';
 import { askProjectRag } from '../services/ai.js';
 import { env } from '../env.js';
@@ -21,11 +20,8 @@ publicRouter.post(
   '/graphql/:project',
   apiKeyAuth,
   ah(async (req, res) => {
-    const { query, variables, operationName } = req.body ?? {};
-    if (typeof query !== 'string') throw new HttpError(400, 'Body must include a GraphQL "query" string');
     const schema = await schemaForProject(req.delivery!.project.id);
-    const result = await graphql({ schema, source: query, variableValues: variables, operationName, contextValue: { canPreview: req.delivery!.canPreview } });
-    res.json(result);
+    res.json(await runGraphQL(schema, req.body, { canPreview: req.delivery!.canPreview }));
   }),
 );
 
@@ -59,7 +55,7 @@ publicRouter.post(
   apiKeyAuth,
   ah(async (req, res) => {
     const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
-    if (question.length < 2) throw new HttpError(400, 'Body must include a "question" string');
+    if (question.length < 2 || question.length > 1000) throw new HttpError(400, 'Body must include a "question" string of 2–1000 characters');
     const result = await askProjectRag({
       projectId: req.delivery!.project.id,
       question,
@@ -83,7 +79,7 @@ publicRouter.get(
       order: req.query.order as string | undefined,
     });
     let items = rows.map((r) => serialize(type, r, preview));
-    if (req.query.include) items = await resolveReferences(await loadTypes(project.id), type, items, preview);
+    if (req.query.include) items = await resolveReferences(project.id, await loadTypes(project.id), type, items, preview);
     res.json({ items, total, limit, offset });
   }),
 );
@@ -100,7 +96,7 @@ publicRouter.get(
     );
     if (!row) throw new HttpError(404, 'Entry not found');
     let item = serialize(type, row, preview);
-    if (req.query.include) [item] = await resolveReferences(await loadTypes(project.id), type, [item], preview);
+    if (req.query.include) [item] = await resolveReferences(project.id, await loadTypes(project.id), type, [item], preview);
     res.json(item);
   }),
 );
@@ -118,7 +114,7 @@ publicRouter.get(
     const row = await one<EntryRow>('SELECT * FROM entries WHERE id = $1', [pv.entry_id]);
     const types = await loadTypes(pv.project_id);
     const type = types.find((t) => t.id === row!.type_id)!;
-    const [item] = await resolveReferences(types, type, [serialize(type, row!, true)], true);
+    const [item] = await resolveReferences(pv.project_id, types, type, [serialize(type, row!, true)], true);
     res.json({
       project: { name: pv.project_name, slug: pv.project_slug },
       type: { name: type.name, apiId: type.api_id, fields: type.fields, displayField: type.display_field },
