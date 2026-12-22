@@ -107,6 +107,7 @@ async function main() {
     doc.transact(() => {
       doc.getText('text:title').insert(0, 'Smoke test post');
       doc.getText('text:slug').insert(0, 'smoke-test');
+      doc.getText('text:excerpt').insert(0, 'A post written over the collab socket.');
       const p = new Y.XmlElement('paragraph');
       p.insert(0, [new Y.XmlText('Hello from the collab socket')]);
       doc.getXmlFragment('rich:body').insert(0, [p]);
@@ -118,7 +119,7 @@ async function main() {
   check('collab edit persisted to Postgres', after.body.entry.data.title === 'Smoke test post', after.body.entry.data.title);
 
   const pub = await api(`/api/projects/${pid}/entries/${entryId}/publish`, { method: 'POST', token });
-  check('publish', pub.status === 200 && pub.body.entry.status === 'published');
+  check('publish', pub.status === 200 && pub.body.entry?.status === 'published', pub.body.error ?? '');
   const one = await api(`/api/v1/aether-journal/post/${entryId}`, { token: delivery });
   check('published entry visible via delivery API', one.body.body?.text === 'Hello from the collab socket');
 
