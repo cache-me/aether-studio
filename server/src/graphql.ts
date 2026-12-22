@@ -10,6 +10,17 @@ import {
   GraphQLScalarType,
   GraphQLSchema,
   GraphQLString,
+  GraphQLError,
+  Kind,
+  execute,
+  parse,
+  specifiedRules,
+  validate,
+  type ASTVisitor,
+  type DocumentNode,
+  type FragmentDefinitionNode,
+  type SelectionSetNode,
+  type ValidationContext,
   type GraphQLFieldConfigMap,
   type GraphQLOutputType,
   type GraphQLInputFieldConfigMap,
@@ -17,7 +28,61 @@ import {
 import { one, q } from './db.js';
 import type { ContentType, Field } from './content.js';
 import { queryEntries, serialize, type EntryRow } from './delivery.js';
-import { camelCase, pascalCase, pluralize } from './util.js';
+import { HttpError, camelCase, pascalCase, pluralize } from './util.js';
+
+const MAX_QUERY_DEPTH = 15;
+const MAX_QUERY_LENGTH = 20_000;
+
+function selectionDepth(set: SelectionSetNode, fragments: Map<string, FragmentDefinitionNode>, visiting: Set<string>): number {
+  let max = 0;
+  for (const sel of set.selections) {
+    if (sel.kind === Kind.FIELD) {
+      max = Math.max(max, sel.selectionSet ? 1 + selectionDepth(sel.selectionSet, fragments, visiting) : 1);
+    } else if (sel.kind === Kind.INLINE_FRAGMENT) {
+      max = Math.max(max, selectionDepth(sel.selectionSet, fragments, visiting));
+    } else {
+      const frag = fragments.get(sel.name.value);
+      if (!frag || visiting.has(frag.name.value)) continue;
+      visiting.add(frag.name.value);
+      max = Math.max(max, selectionDepth(frag.selectionSet, fragments, visiting));
+      visiting.delete(frag.name.value);
+    }
+  }
+  return max;
+}
+
+function depthLimit(ctx: ValidationContext): ASTVisitor {
+  return {
+    OperationDefinition(node) {
+      const fragments = new Map(
+        ctx
+          .getDocument()
+          .definitions.filter((d): d is FragmentDefinitionNode => d.kind === Kind.FRAGMENT_DEFINITION)
+          .map((d) => [d.name.value, d]),
+      );
+      const depth = selectionDepth(node.selectionSet, fragments, new Set());
+      if (depth > MAX_QUERY_DEPTH) {
+        ctx.reportError(new GraphQLError(`Query depth ${depth} exceeds the maximum allowed depth of ${MAX_QUERY_DEPTH}`, { nodes: [node] }));
+      }
+    },
+  };
+}
+
+/** Parses, validates (with a depth limit) and executes a GraphQL request body. */
+export async function runGraphQL(schema: GraphQLSchema, body: any, contextValue: GqlContext) {
+  const { query, variables, operationName } = body ?? {};
+  if (typeof query !== 'string') throw new HttpError(400, 'Body must include a GraphQL "query" string');
+  if (query.length > MAX_QUERY_LENGTH) throw new HttpError(413, `GraphQL query exceeds ${MAX_QUERY_LENGTH} characters`);
+  let document: DocumentNode;
+  try {
+    document = parse(query);
+  } catch (err) {
+    return { errors: [err as GraphQLError] };
+  }
+  const errors = validate(schema, document, [...specifiedRules, depthLimit]);
+  if (errors.length) return { errors };
+  return execute({ schema, document, variableValues: variables, operationName, contextValue });
+}
 
 const JSONScalar = new GraphQLScalarType({ name: 'JSON', serialize: (v) => v });
 
@@ -46,20 +111,20 @@ const cache = new Map<string, { version: number; schema: GraphQLSchema }>();
 
 const SCALAR_FILTERABLE = new Set(['text', 'slug', 'select', 'number', 'boolean', 'date', 'longtext']);
 
-export function buildSchema(project: { name: string; slug: string; schema_version: number }, types: ContentType[]) {
+export function buildSchema(project: { id: string; name: string; slug: string; schema_version: number }, types: ContentType[]) {
   const byId = new Map(types.map((t) => [t.id, t]));
   const objectTypes = new Map<string, GraphQLObjectType>();
 
   async function loadRefs(ids: string[], preview: boolean) {
     if (!ids.length) return [];
     const rows = await q<EntryRow>(
-      `SELECT * FROM entries WHERE id = ANY($1::uuid[]) ${preview ? '' : 'AND published_data IS NOT NULL'}`,
-      [ids],
+      `SELECT * FROM entries WHERE id::text = ANY($1::text[]) AND project_id = $2 ${preview ? '' : 'AND published_data IS NOT NULL'}`,
+      [ids, project.id],
     );
     const map = new Map(rows.map((r) => [r.id, r]));
     return ids
       .map((id) => map.get(id))
-      .filter((r): r is EntryRow => !!r)
+      .filter((r): r is EntryRow => !!r && byId.has(r.type_id))
       .map((r) => ({ ...serialize(byId.get(r.type_id)!, r, preview), __preview: preview }));
   }
 
@@ -147,7 +212,7 @@ export function buildSchema(project: { name: string; slug: string; schema_versio
       resolve: async (_s, args, ctx) => {
         const preview = pv(args, ctx);
         const row = await one<EntryRow>(
-          `SELECT * FROM entries WHERE id = $1 AND type_id = $2 ${preview ? '' : 'AND published_data IS NOT NULL'}`,
+          `SELECT * FROM entries WHERE id::text = $1 AND type_id = $2 ${preview ? '' : 'AND published_data IS NOT NULL'}`,
           [args.id, t.id],
         );
         return row ? { ...serialize(t, row, preview), __preview: preview } : null;
