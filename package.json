@@ -1,0 +1,27 @@
+{
+  "name": "aether-studio",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Aether Studio - headless CMS with live collaborative editing",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "setup": "npm install && node -e \"require('fs').existsSync('server/.env')||require('fs').copyFileSync('server/.env.example','server/.env')\" && npm run db:up && npm run seed",
+    "smoke": "npm --workspace server run smoke",
+    "seed": "npm --workspace server run seed",
+    "dev": "concurrently -k -n api,web -c blue,yellow \"npm --workspace server run dev\" \"npm --workspace web run dev\"",
+    "build": "npm --workspace web run build && npm --workspace server run typecheck",
+    "start": "npm --workspace server run start",
+    "typecheck": "npm --workspace server run typecheck && npm --workspace web run typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
