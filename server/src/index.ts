@@ -20,10 +20,24 @@ import { developerRouter } from './routes/developer.js';
 import { assetsRouter, UPLOAD_DIR } from './routes/assets.js';
 import { aiRouter } from './routes/ai.js';
 import { publicRouter } from './routes/public.js';
+import { rateLimit, securityHeaders } from './security.js';
 
 const app = express();
 app.disable('x-powered-by');
-app.use(cors());
+if (env.trustProxy) app.set('trust proxy', /^\d+$/.test(env.trustProxy) ? Number(env.trustProxy) : env.trustProxy);
+app.use(securityHeaders);
+
+const openCors = cors();
+const studioCors = cors({ origin: env.corsOrigins });
+const PUBLIC_API = /^\/(v1|graphql|preview|inbox)\//;
+app.use('/api', (req, res, next) => (PUBLIC_API.test(req.path) ? openCors : studioCors)(req, res, next));
+
+app.post(['/api/auth/login', '/api/auth/register'], rateLimit({ windowMs: 15 * 60_000, max: 100 }));
+app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 600 }));
+app.use('/api/graphql', rateLimit({ windowMs: 60_000, max: 600 }));
+app.use('/api/inbox', rateLimit({ windowMs: 60_000, max: 120 }));
+app.use('/api/projects/:projectId/ai', rateLimit({ windowMs: 60_000, max: 30, message: 'AI rate limit reached, try again in a minute' }));
+app.post('/api/v1/:project/ask', rateLimit({ windowMs: 60_000, max: 20, message: 'AI rate limit reached, try again in a minute' }));
 app.use(express.json({ limit: '5mb' }));
 
 app.get('/api/health', async (_req, res) => {
@@ -41,7 +55,16 @@ app.use('/api/projects/:projectId/assets', assetsRouter);
 app.use('/api/projects/:projectId/ai', aiRouter);
 app.use('/api/projects/:projectId', developerRouter);
 app.use('/api', publicRouter);
-app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
+const INLINE_UPLOAD = /\.(png|jpe?g|gif|webp|avif|svg|mp4|webm|mp3|pdf)$/i;
+app.use(
+  '/uploads',
+  express.static(UPLOAD_DIR, {
+    maxAge: '7d',
+    setHeaders(res, filePath) {
+      if (!INLINE_UPLOAD.test(filePath)) res.setHeader('Content-Disposition', 'attachment');
+    },
+  }),
+);
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
