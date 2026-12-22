@@ -91,7 +91,7 @@ releasesRouter.post(
   '/:releaseId/entries',
   requireRole('editor'),
   ah(async (req, res) => {
-    const { entryIds } = z.object({ entryIds: z.array(z.string().uuid()) }).parse(req.body);
+    const { entryIds } = z.object({ entryIds: z.array(z.string().uuid()).max(500) }).parse(req.body);
     const release = await releaseInProject(req.params.releaseId, req.project!.id);
     if (release.status === 'published') throw new HttpError(400, 'Release already published');
     for (const id of entryIds)
