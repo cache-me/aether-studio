@@ -16,6 +16,7 @@ import { Webhooks } from './pages/Webhooks';
 import { Developers } from './pages/Developers';
 import { Settings } from './pages/Settings';
 import { PreviewPage } from './pages/Preview';
+import { AiCopilot } from './pages/AiCopilot';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -45,6 +46,7 @@ export function App() {
         <Route path="releases/:releaseId" element={<Releases />} />
         <Route path="webhooks" element={<Webhooks />} />
         <Route path="developers" element={<Developers />} />
+        <Route path="ai" element={<AiCopilot />} />
         <Route path="settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
