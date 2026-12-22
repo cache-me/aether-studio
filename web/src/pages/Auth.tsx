@@ -13,7 +13,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { user, login, register } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = params.get('next') || '/projects';
+  const requested = params.get('next') ?? '';
+  const next = /^\/(?![/\\])[^\\\s]*$/.test(requested) ? requested : '/projects';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
