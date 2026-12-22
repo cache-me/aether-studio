@@ -92,6 +92,12 @@ Run `npm run seed` first so the data is clean.
 
 ---
 
+## Security
+
+A full security assessment (VAPT) with every finding, fix and verification result is in [`SECURITY.md`](SECURITY.md). In production, set a strong `JWT_SECRET` (`npm run setup` generates one) and run behind TLS.
+
+---
+
 ## Architecture
 
 ```
