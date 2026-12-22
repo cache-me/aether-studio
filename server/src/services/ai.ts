@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { env } from "../env.js";
 import { q } from "../db.js";
 import {
@@ -7,7 +8,7 @@ import {
   type ContentType,
   type Field,
 } from "../content.js";
-import { slugify } from "../util.js";
+import { camelCase, slugify } from "../util.js";
 
 export interface RagCitation {
   entryId: string;
@@ -141,20 +142,20 @@ export async function indexProjectChunks(
   const typeMap = new Map(types.map((t) => [t.id, t]));
   const entries = await q<{
     id: string;
-    content_type_id: string;
+    type_id: string;
     status: string;
     data: Record<string, any>;
     published_data: Record<string, any> | null;
   }>(
     publishedOnly
-      ? `select id, content_type_id, status, data, published_data from entries where project_id=$1 and status in ('published','changed') and published_data is not null`
-      : `select id, content_type_id, status, data, published_data from entries where project_id=$1 order by updated_at desc`,
+      ? `select id, type_id, status, data, published_data from entries where project_id=$1 and status in ('published','changed') and published_data is not null`
+      : `select id, type_id, status, data, published_data from entries where project_id=$1 order by updated_at desc`,
     [projectId],
   );
 
   const chunks: IndexedChunk[] = [];
   for (const e of entries) {
-    const t = typeMap.get(e.content_type_id);
+    const t = typeMap.get(e.type_id);
     if (!t) continue;
     const payload = publishedOnly ? (e.published_data ?? e.data) : e.data;
     const title = displayTitle(t, payload);
@@ -427,7 +428,56 @@ export async function assistEditor(opts: {
   };
 }
 
+const RESERVED_FIELD_IDS = new Set(["id", "type", "status"]);
+
+/** Shapes AI output so it passes the same validation as the Schema Builder (field ids, camelCase API IDs, select options). */
+function normalizeSchema(s: {
+  name: string;
+  api_id: string;
+  icon: string;
+  description: string;
+  fields: { apiId?: string; name: string; type: string; required?: boolean; options?: unknown }[];
+}) {
+  const seen = new Set<string>();
+  const fields = s.fields
+    .filter((f) => f.type !== "reference")
+    .map((f) => {
+      let apiId = camelCase(String(f.apiId || f.name));
+      if (RESERVED_FIELD_IDS.has(apiId)) apiId = `${apiId}Value`;
+      while (seen.has(apiId)) apiId = `${apiId}2`;
+      seen.add(apiId);
+      const options =
+        f.type === "select"
+          ? Array.isArray(f.options) && f.options.length
+            ? f.options.map(String).slice(0, 20)
+            : ["Standard", "Featured"]
+          : undefined;
+      return {
+        id: crypto.randomUUID(),
+        name: String(f.name).slice(0, 80),
+        apiId,
+        type: f.type,
+        required: Boolean(f.required),
+        helpText: "",
+        ...(options ? { options } : {}),
+      };
+    });
+  return {
+    name: String(s.name).slice(0, 60),
+    api_id: camelCase(s.api_id || s.name),
+    icon: String(s.icon || "✦").slice(0, 8),
+    description: String(s.description).slice(0, 200),
+    display_field: fields.find((f) => ["text", "slug", "longtext"].includes(f.type))?.apiId ?? null,
+    fields,
+  };
+}
+
 export async function generateSchemaFromPrompt(opts: { prompt: string }) {
+  const draft = await draftSchemaFromPrompt(opts);
+  return { ...draft, schema: normalizeSchema(draft.schema) };
+}
+
+async function draftSchemaFromPrompt(opts: { prompt: string }) {
   const system =
     `You are Aether Studio's AI Schema Architect. Convert a natural language description into a CMS content type JSON object.\n` +
     `Allowed field types: ${FIELD_TYPES.join(", ")}.\n` +
